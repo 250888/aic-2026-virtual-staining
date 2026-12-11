@@ -1,0 +1,41 @@
+# 赛事数据（依官方规定不得分发）
+data/
+datasets/
+*.jpg
+*.jpeg
+*.png
+!figures/*.png
+!docs/**/*.png
+
+# 模型权重
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.onnx.data
+*.safetensors
+_final_model/
+
+# 结果与提交包
+submission*.zip
+*赛题结果文档*
+*源码快照*
+
+# 环境与缓存
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# 本地路径与凭据
+.env
+*.local
+secrets*
+*_credentials*
+AGENTS.md
+
+# 系统
+Thumbs.db
+.DS_Store

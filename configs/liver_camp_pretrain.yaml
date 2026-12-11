@@ -1,0 +1,144 @@
+# A/B treatment：CAMP-VS v2 + DAPI MAE 预训练（规则11 允许，须文档注明）
+# baseline = liver_mt4_v2（multi_marker_restorer 4-way，无预训练）CD45RO 本地 76.31
+# 唯一意图：量化「预训练 + camp_vs_v2 架构」相对现最优的增益
+# 判据：D4 全量 420 Val official_score，目标本地 78.33（= 平台 80）
+# 合规：DAPI MAE 只用 Train DAPI；规则12 一对多（DAPI -> 4 marker）允许
+project:
+  output_root: outputs/b_long_20260922
+  artifact_root: artifacts
+  seed: 2026
+data:
+  root: AUTO
+  organ: auto
+  targets:
+  - CD45RO
+  - Vimentin
+  - CD68
+  - HLA-DR
+  submit_targets:
+  - CD45RO
+  - Vimentin
+  - CD68
+  - HLA-DR
+  val_ratio: 0.2
+  group_key: roi_id
+  image_size: 256
+  input_channels: 1
+  target_channels:
+    CD45RO: 1
+    Vimentin: 1
+    CD68: 1
+    HLA-DR: 1
+  num_workers: 0
+  pin_memory: true
+  persistent_workers: false
+  split_seed: 2026
+model:
+  name: camp_vs_v2
+  base_channels: 48
+  encoder_depths: [2, 2, 4, 6]
+  decoder_depths: [2, 2, 2]
+  use_sobel_input: true
+  use_laplacian_input: false
+  local_encoder:
+    type: naf
+    drop_path: 0.0
+  use_task_adapters: true
+  use_prototypes: true
+  shared_prototypes: 8
+  task_prototypes: 8
+  prototype_temperature: 0.1
+  deep_supervision: true
+  context:
+    enabled: false
+loss:
+  schedule: two_phase
+  phase_a_ratio: 0.3
+  interpolation: cosine
+  phase_a:
+    mse: 0.15
+    charbonnier: 0.45
+    ssim: 0.3
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.05
+    statistics: 0.0
+  phase_b:
+    mse: 0.15
+    charbonnier: 0.35
+    ssim: 0.40
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.05
+    statistics: 0.0
+  deep_supervision_weights:
+  - 1.0
+  frequency: 0.0
+  correlation: 0.0
+  prototype_activation: 0.0
+  prototype_diversity: 0.0
+  fluorescence_foreground:
+    enabled: true
+    weight: 0.06
+    threshold_std_scale: 0.25
+    temperature: 0.05
+    mse_weight: 1.0
+    dice_weight: 0.1
+    intensity_weight: 0.25
+    min_activity_std: 0.01
+  competition_proxy:
+    enabled: false
+    weight: 0.0
+train:
+  epochs: 100
+  batch_size: 2
+  gradient_accumulation: 4
+  optimizer: adamw
+  lr: 0.0002
+  weight_decay: 0.0001
+  warmup_epochs: 3
+  scheduler: cosine
+  amp: true
+  grad_clip: 1.0
+  ema: true
+  ema_decay: 0.999
+  evaluate_weight_sources:
+  - raw
+  - ema
+  early_stopping_patience: 0
+  save_top_k: 0
+  checkpoint_metrics:
+  - ssim
+  - proxy
+  validate_every_n_epochs: 2
+  retain_validation_records_in_history: false
+  async_metric_logging: true
+  float32_matmul_precision: high
+  channels_last: true
+  cudnn_benchmark: true
+validation:
+  device: cuda
+  primary_metric: ssim
+  primary_domain: jpg
+  psnr_norm_min: 0.0
+  psnr_norm_max: 1.0
+  tta: none
+  bootstrap_samples: 400
+  save_visuals: false
+  domains:
+  - float
+  - uint8
+  - jpg
+inference:
+  device: cuda
+  use_ema: true
+  weight_source: ema
+  tta: d4
+  tta_policy: configured
+  amp: true
+  ensemble_checkpoints: []
+  jpeg_quality: 100
+  jpeg_subsampling: 0
+submission:
+  official: true
+  allow_smoke_manifest: false

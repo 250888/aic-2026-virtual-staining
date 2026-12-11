@@ -1,0 +1,172 @@
+# 一对多多任务：DAPI -> 4 marker，单模型单 ckpt
+# 规则7：只允许一个最终模型/一个 checkpoint —— 提交多标记时必须由同一多输出 ckpt 产出
+# 规则12：禁多对一，一对多（DAPI -> 多 marker）明确允许
+# 用途：(a) 辅助任务提升共享表征，冲击 Vimentin 的 DAPI→胞质模态鸿沟
+#       (b) 一个 ckpt 覆盖全部 4 标记，提交合规
+project:
+  output_root: outputs/b_long_20260922
+  artifact_root: artifacts
+  seed: 2026
+data:
+  root: AUTO
+  organ: auto
+  targets:
+  - Vimentin
+  - CD45RO
+  - CD68
+  - HLA-DR
+  submit_targets:
+  - Vimentin
+  - CD45RO
+  - CD68
+  - HLA-DR
+  val_ratio: 0.2
+  group_key: roi_id
+  image_size: 256
+  input_channels: 1
+  target_channels:
+    Vimentin: 1
+    CD45RO: 1
+    CD68: 1
+    HLA-DR: 1
+  num_workers: 0
+  pin_memory: true
+  persistent_workers: false
+  split_seed: 2026
+  activity_sampler:
+    enabled: false
+    activity_key: target_activity
+    num_bins: 4
+    seed: 2026
+    num_samples: null
+    strategy: balanced
+    start_ratio: 0.0
+    hard_fraction: 0.35
+model:
+  name: multi_marker_restorer
+  base_channels: 32
+  encoder_depths: [1, 2, 2, 3]
+  decoder_depths: [1, 1, 2]
+  use_sobel_input: true
+  use_task_adapters: true
+  use_prototypes: true
+  shared_prototypes: 4
+  task_prototypes: 4
+  prototype_temperature: 0.1
+  prototype_fusion_weight: 0.1
+  deep_supervision: false
+  decoder_mode: shared_decoder_with_adapters
+  output_activation: sigmoid
+  context:
+    enabled: false
+loss:
+  schedule: two_phase
+  phase_a_ratio: 0.3
+  interpolation: cosine
+  phase_a:
+    mse: 0.15
+    charbonnier: 0.45
+    ssim: 0.3
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.05
+    statistics: 0.0
+  phase_b:
+    mse: 0.15
+    charbonnier: 0.25
+    ssim: 0.55
+    ms_ssim: 0.0
+    pyramid: 0.0
+    gradient: 0.03
+    statistics: 0.0
+  deep_supervision_weights:
+  - 1.0
+  frequency: 0.0
+  correlation: 0.0
+  prototype_activation: 0.0
+  prototype_diversity: 0.0
+  fluorescence_foreground:
+    enabled: true
+    weight: 0.15
+    threshold_std_scale: 0.25
+    temperature: 0.05
+    mse_weight: 1.0
+    dice_weight: 0.1
+    intensity_weight: 0.60
+    min_activity_std: 0.01
+  competition_proxy:
+    enabled: false
+    weight: 0.0
+train:
+  epochs: 120
+  batch_size: 2
+  gradient_accumulation: 4
+  optimizer: adamw
+  lr: 0.0002
+  weight_decay: 0.0001
+  warmup_epochs: 3
+  scheduler: cosine
+  amp: true
+  grad_clip: 1.0
+  ema: true
+  ema_decay: 0.999
+  evaluate_weight_sources:
+  - raw
+  - ema
+  early_stopping_patience: 0
+  save_top_k: 0
+  checkpoint_metrics:
+  - ssim
+  - proxy
+  validate_every_n_epochs: 2
+  retain_validation_records_in_history: false
+  async_metric_logging: true
+  float32_matmul_precision: high
+  channels_last: true
+  cudnn_benchmark: true
+  device: cuda
+  batch_metric_log_interval: 0
+  progress_bar: false
+validation:
+  primary_metric: ssim
+  primary_domain: jpg
+  domains:
+  - float
+  - uint8
+  - jpg
+  psnr_norm_min: 15.0
+  psnr_norm_max: 40.0
+  save_visuals: false
+  group_by_roi: true
+  bootstrap_by_roi: true
+  bootstrap_samples: 400
+  save_predictions: false
+  organ_weights: {}
+inference:
+  use_ema: true
+  weight_source: best_jpg
+  tta: d4
+  tta_policy: configured
+  ensemble_checkpoints: []
+  jpeg_quality: 100
+  jpeg_subsampling: 0
+  device: cuda
+  batch_size: 1
+pretrain:
+  enabled: false
+multitask:
+  optimizer: equal
+  gradient_cosine_enabled: false
+submission:
+  official: true
+  allow_smoke_manifest: false
+augmentation:
+  horizontal_flip_probability: 0.5
+  vertical_flip_probability: 0.5
+  rotate_probability: 1.0
+  max_translation: 0
+  gamma_probability: 0.0
+  brightness_probability: 0.0
+  contrast_probability: 0.0
+  noise_std: 0.0
+  noise_probability: 0.0

@@ -1,0 +1,179 @@
+# CD68 uformerb + teammate A four-marker aug package
+# 复赛 liver · CD68 主线 v2 —— 在 long_v1 验证配方上叠加调研结论
+#
+# 相对 liver_cd68_long_v1 的三处改动（依据 ImplicitStainer 同任务消融 arXiv:2505.09831）：
+#   1. base_channels 32 -> 64   （通道消融 64 最优 0.839 vs 32 的 0.821，约 +0.018 SSIM）
+#   2. phase_b 损失改为 SSIM 主导（表 ST7：纯像素回归优于开感知；SSIM 是评分 0.7 权重项）
+#   3. epochs 80 -> 120，余弦总长同步重设为 120
+#      （调研：ep40 后翻倍预算收益 <0.005；若延长必须重设总长，不能在 80 后挂尾巴）
+#
+# 不变且必须保留：
+#   seed=2026 · 单模型单 ckpt · EMA decay 0.999 · D4 TTA（float 累积）·
+#   primary_domain=jpg · E4 几何增强（光度/噪声关）· val 无 TTA · inference TTA=d4
+project:
+  output_root: outputs/initial_round_v2
+  artifact_root: artifacts
+  seed: 2026
+
+data:
+  root: AUTO
+  organ: auto
+  targets: [CD68]
+  submit_targets: [CD68]
+  val_ratio: 0.2
+  group_key: roi_id
+  image_size: 256
+  input_channels: 1
+  target_channels:
+    CD68: 1
+  # 64ch 时 dataloader 是内存次要来源；2 workers 足够喂 batch 2。
+  num_workers: 2
+  pin_memory: true
+  persistent_workers: true
+
+model:
+  name: uformerb
+  # 改动 1：同任务通道消融 64 最优。
+  base_channels: 64
+  encoder_depths: [2, 2, 4, 6]
+  decoder_depths: [2, 2, 2]
+  use_sobel_input: true
+  use_task_adapters: true
+  use_prototypes: true
+  deep_supervision: true
+  output_activation: sigmoid
+  base_detail: false
+  context:
+    enabled: false
+    require_verified_grid: true
+    coordinate_source: filename
+
+loss:
+  schedule: two_phase
+  # 30% 走像素主导，70% 走 SSIM 主导。比 v1 的 0.35 略早切换，
+  # 因为评分里 SSIM 占 0.7，且调研显示纯像素收敛后再换 SSIM 收益最大。
+  phase_a_ratio: 0.30
+  interpolation: cosine
+  # 阶段 A：先把结构和大面积像素对齐打稳。
+  phase_a:
+    mse: 0.15
+    charbonnier: 0.45
+    ssim: 0.30
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.05
+    statistics: 0.0
+  # 阶段 B：SSIM 主导。权重和保持 1.0（与现有配置约定一致），
+  # SSIM:Charbonnier 从 v1 的 1.4:1 提到 2.2:1。
+  # 调研建议的绝对值 1.0~2.0 : 0.2~0.5 映射到归一化权重即 0.55 : 0.25。
+  phase_b:
+    mse: 0.15
+    charbonnier: 0.25
+    ssim: 0.55
+    ms_ssim: 0.0
+    pyramid: 0.0
+    gradient: 0.03
+    statistics: 0.02
+  deep_supervision_weights: [1.0, 0.5, 0.25]
+  # 感知/对抗类损失一律关（ST7：关掉后 SSIM 0.826 vs 0.786）。
+  frequency: 0.0
+  correlation: 0.0
+  prototype_activation: 0.001
+  prototype_diversity: 0.001
+  fluorescence_foreground:
+    enabled: true
+    weight: 0.06
+    threshold_std_scale: 0.25
+    temperature: 0.05
+    mse_weight: 1.0
+    dice_weight: 0.10
+    intensity_weight: 0.25
+    min_activity_std: 0.01
+  competition_proxy:
+    # 保持关闭：该 proxy 用的是本地 15/40 归一化，不是官方 /50。
+    # 官方分由 aggregation.py 新增的 official_score 字段给出。
+    enabled: false
+    weight: 0.0
+
+train:
+  epochs: 120
+  # 改动 1 的配套：64ch 显存约为 32ch 的两倍。
+  # v1 峰值 2.95GB @ batch4/32ch，推算 64ch @ batch4 ≈ 6GB。
+  # batch2×accum4 = 有效 batch 8，与 v1 的 4×2 相同，给 8.6GB 卡留余量。
+  batch_size: 2
+  gradient_accumulation: 4
+  optimizer: adamw
+  lr: 0.0002
+  weight_decay: 0.0001
+  warmup_epochs: 3
+  # 改动 3：余弦总长必须等于 epochs，不能沿用 80 再挂尾巴。
+  scheduler: cosine
+  amp: true
+  grad_clip: 1.0
+  ema: true
+  ema_decay: 0.999
+  evaluate_weight_sources: [raw, ema]
+  # 官方分已接入 checkpoint_metrics 的 proxy 位；早停仍看 mean_ssim。
+  early_stopping_patience: 16
+  save_top_k: 3
+  checkpoint_metrics: [ssim, proxy]
+  validate_every_n_epochs: 2
+  retain_validation_records_in_history: false
+  async_metric_logging: true
+  float32_matmul_precision: high
+  channels_last: true
+  cudnn_benchmark: true
+
+validation:
+  primary_metric: ssim
+  primary_domain: jpg
+  domains: [float, uint8, jpg]
+  # 本地代理仍留 15/40（仅作调试字段）；官方分看 macro.official_score。
+  psnr_norm_min: 15.0
+  psnr_norm_max: 40.0
+  save_visuals: false
+  group_by_roi: true
+  bootstrap_by_roi: true
+  bootstrap_samples: 1000
+  save_predictions: false
+  # liver 数据 organ 全为 unknown，默认的 colon/liver/stomach 权重是死配置，关掉。
+  organ_weights: {}
+
+inference:
+  use_ema: true
+  weight_source: best_jpg
+  tta: d4
+  tta_policy: configured
+  ensemble_checkpoints: []
+  jpeg_quality: 100
+  jpeg_subsampling: 0
+
+pretrain:
+  enabled: false
+
+multitask:
+  optimizer: equal
+  gradient_cosine_enabled: false
+
+submission:
+  official: true
+  allow_smoke_manifest: false
+
+# E4：几何开（A 线单因素 +0.007），光度/噪声关（A 线 −0.007~−0.008）。
+augmentation:
+  horizontal_flip_probability: 0.5
+  vertical_flip_probability: 0.5
+  rotate_probability: 1.0
+  max_translation: 0
+  gamma_range:
+  - 0.9
+  - 1.1
+  gamma_probability: 0.0
+  brightness_delta: 0.05
+  brightness_probability: 0.0
+  contrast_range:
+  - 0.95
+  - 1.05
+  contrast_probability: 0.0
+  noise_std: 0.005
+  noise_probability: 0.0

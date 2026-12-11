@@ -1,0 +1,131 @@
+# RECOMMENDED mainline config (from A-line experiment E4_photo_off, best of 8 runs): geometry+noise ON, photometric OFF.
+#
+# Protocol (identical for every E* run in this series):
+# - target CD68, base_channels=32, batch_size=4, epochs=30, cosine, seed=2026;
+# - same ROI split / same val protocol as every other run (JPG-domain SSIM/PSNR);
+# - augmentation section written explicitly so the baseline is reproducible
+#   even if code defaults change later.
+project:
+  output_root: outputs/aug_line
+  artifact_root: artifacts
+  seed: 2026
+
+data:
+  root: AUTO
+  organ: auto
+  targets: [CD68]
+  submit_targets: [CD68]
+  val_ratio: 0.2
+  num_workers: 8
+  pin_memory: true
+  persistent_workers: true
+
+model:
+  name: multi_marker_restorer
+  base_channels: 32
+  use_sobel_input: true
+  use_task_adapters: true
+  use_prototypes: true
+  base_detail: false
+  context:
+    enabled: false
+    require_verified_grid: true
+    coordinate_source: filename
+    allow_numeric_stem_inference: false
+    allow_edge_graph_inference: false
+    cache_size: 0
+
+loss:
+  schedule: two_phase
+  phase_a_ratio: 0.35
+  interpolation: cosine
+  phase_a:
+    mse: 0.20
+    charbonnier: 0.40
+    ssim: 0.30
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.05
+    statistics: 0.0
+  phase_b:
+    mse: 0.35
+    charbonnier: 0.25
+    ssim: 0.35
+    ms_ssim: 0.0
+    pyramid: 0.0
+    gradient: 0.03
+    statistics: 0.02
+  deep_supervision_weights: [1.0, 0.5, 0.25]
+  frequency: 0.0
+  correlation: 0.0
+  prototype_activation: 0.001
+  prototype_diversity: 0.001
+  fluorescence_foreground:
+    enabled: true
+    weight: 0.06
+    threshold_std_scale: 0.25
+    temperature: 0.05
+    mse_weight: 1.0
+    dice_weight: 0.10
+    intensity_weight: 0.25
+    min_activity_std: 0.01
+
+train:
+  epochs: 30
+  batch_size: 4
+  gradient_accumulation: 2
+  warmup_epochs: 4
+  scheduler: cosine
+  lr: 0.0002
+  amp: true
+  ema: true
+  ema_decay: 0.999
+  evaluate_weight_sources: [raw, ema]
+  early_stopping_patience: 12
+  save_top_k: 0
+  checkpoint_metrics: [ssim]
+  validate_every_n_epochs: 3
+  retain_validation_records_in_history: false
+  async_metric_logging: true
+  batch_metric_log_interval: 0
+
+validation:
+  primary_metric: ssim
+  primary_domain: jpg
+  domains: [float, uint8, jpg]
+  group_by_roi: true
+  bootstrap_by_roi: true
+  bootstrap_samples: 1000
+  save_predictions: false
+  save_visuals: false
+
+inference:
+  use_ema: true
+  weight_source: best_jpg
+  tta: d4
+  tta_policy: configured
+
+augmentation:
+  horizontal_flip_probability: 0.5
+  vertical_flip_probability: 0.5
+  rotate_probability: 1.0
+  max_translation: 0
+  gamma_range: [1.0, 1.0]
+  gamma_probability: 0.0
+  brightness_delta: 0.0
+  brightness_probability: 0.0
+  contrast_range: [1.0, 1.0]
+  contrast_probability: 0.0
+  noise_std: 0.005
+  noise_probability: 0.25
+
+pretrain:
+  enabled: false
+
+multitask:
+  optimizer: equal
+  gradient_cosine_enabled: false
+
+submission:
+  official: true
+  allow_smoke_manifest: false

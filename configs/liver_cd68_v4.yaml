@@ -1,0 +1,146 @@
+# liver CD68 v4 = v2 + phase_b 高频梯度加权（打 B 过糊）
+# 单因素：activity 关闭（v3 峰值未涨）；JPEG 不开（留给 v5）
+# v3 结论：balanced activity 多数 epoch 略高，但峰值 70.40 < v2 70.47
+project:
+  output_root: outputs/initial_round_v2
+  artifact_root: artifacts
+  seed: 2026
+
+data:
+  root: AUTO
+  organ: auto
+  targets: [CD68]
+  submit_targets: [CD68]
+  val_ratio: 0.2
+  group_key: roi_id
+  image_size: 256
+  input_channels: 1
+  target_channels:
+    CD68: 1
+  num_workers: 2
+  pin_memory: true
+  persistent_workers: true
+  activity_sampler:
+    enabled: false
+    activity_key: target_activity
+    num_bins: 4
+    seed: 2026
+    num_samples: null
+    strategy: balanced
+    start_ratio: 0.0
+    hard_fraction: 0.0
+
+model:
+  name: multi_marker_restorer
+  base_channels: 64
+  encoder_depths: [2, 2, 4, 6]
+  decoder_depths: [2, 2, 2]
+  use_sobel_input: true
+  use_task_adapters: true
+  use_prototypes: true
+  deep_supervision: true
+  output_activation: sigmoid
+  base_detail: false
+  context:
+    enabled: false
+    require_verified_grid: true
+    coordinate_source: filename
+
+loss:
+  schedule: two_phase
+  phase_a_ratio: 0.30
+  interpolation: cosine
+  phase_a:
+    mse: 0.15
+    charbonnier: 0.45
+    ssim: 0.30
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.05
+    statistics: 0.0
+  # 唯一改动：phase_b gradient 0.03 -> 0.12（从 charbonnier 匀出）
+  phase_b:
+    mse: 0.0
+    charbonnier: 0.16
+    ssim: 0.55
+    ms_ssim: 0.05
+    pyramid: 0.05
+    gradient: 0.12
+    statistics: 0.07
+  prototype_activation: 0.001
+  prototype_diversity: 0.001
+  competition_proxy:
+    enabled: false
+
+train:
+  device: auto
+  batch_size: 2
+  gradient_accumulation: 4
+  epochs: 120
+  lr: 0.0002
+  weight_decay: 0.0001
+  warmup_epochs: 3
+  scheduler: cosine
+  early_stopping_patience: 12
+  early_stopping_min_delta: 0.0001
+  save_top_k: 3
+  validate_every_n_epochs: 2
+  ema: true
+  ema_decay: 0.999
+  evaluate_weight_sources: [raw, ema]
+  grad_clip_norm: 1.0
+  checkpoint_metrics: [ssim, proxy]
+  async_metric_logging: true
+  float32_matmul_precision: high
+  channels_last: true
+  cudnn_benchmark: true
+
+validation:
+  primary_metric: ssim
+  primary_domain: jpg
+  domains: [float, uint8, jpg]
+  psnr_norm_min: 15.0
+  psnr_norm_max: 40.0
+  save_visuals: false
+  group_by_roi: true
+  bootstrap_by_roi: true
+  bootstrap_samples: 1000
+  save_predictions: false
+  organ_weights: {}
+
+inference:
+  use_ema: true
+  weight_source: best_jpg
+  tta: d4
+  tta_policy: configured
+  ensemble_checkpoints: []
+  jpeg_quality: 100
+  jpeg_subsampling: 0
+
+pretrain:
+  enabled: false
+
+multitask:
+  optimizer: equal
+  gradient_cosine_enabled: false
+
+submission:
+  official: true
+  allow_smoke_manifest: false
+
+augmentation:
+  horizontal_flip_probability: 0.5
+  vertical_flip_probability: 0.5
+  rotate_probability: 1.0
+  max_translation: 0
+  gamma_probability: 0.0
+  brightness_probability: 0.0
+  contrast_probability: 0.0
+  noise_std: 0.0
+  noise_probability: 0.0
+  blur_probability: 0.0
+  jpeg_probability: 0.0
+  jpeg_quality_range: [80, 95]
+
+budget:
+  active: full

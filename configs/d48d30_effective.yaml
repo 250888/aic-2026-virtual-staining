@@ -1,0 +1,391 @@
+project:
+  name: aic_virtual_staining
+  output_root: E:\python\aic\runs
+  artifact_root: artifacts
+  seed: 2026
+  run_id: srv_d48d30
+  initialization_provenance:
+    version: 1
+    initialization_lineage: cedd12cecb023d48cd0e0e0d012e31b2a07ccd9aeddf53e99eae0f447540ceca
+    initial_state_sha256: cedd12cecb023d48cd0e0e0d012e31b2a07ccd9aeddf53e99eae0f447540ceca
+    architecture_sha256: 752439dfbf57734c4c1a3df859709c352469122b49dd662b48cbcb8e3f701e09
+    parent_checkpoint_sha256: null
+    pretrain_checkpoint_sha256: null
+data:
+  root: E:\python\aic\dataset\liver
+  organ: auto
+  train_split: train
+  val_split: val
+  test_split: test
+  targets:
+  - Vimentin
+  - CD45RO
+  - CD68
+  - HLA-DR
+  submit_targets:
+  - Vimentin
+  - CD45RO
+  - CD68
+  - HLA-DR
+  group_key: roi_id
+  val_ratio: 0.2
+  surrogate_group_size: 32
+  smoke_count: 8
+  image_size: 256
+  input_mode: auto
+  target_modes: auto
+  num_workers: 4
+  prefetch_factor: 2
+  pin_memory: true
+  persistent_workers: false
+  max_train_samples: null
+  max_val_samples: null
+  grouped_inner_folds:
+    enabled: false
+    fold_count: 5
+    seed: 2026
+    require_official_train: true
+    coordinate_source: filename
+    output_csv: artifacts/performance_v2/inner_fold_assignments.csv
+  activity_sampler:
+    enabled: false
+    activity_key: target_activity
+    num_bins: 4
+    seed: 2026
+    num_samples: null
+    strategy: balanced
+    start_ratio: 0.0
+    hard_fraction: 0.0
+  input_channels: 1
+  target_channels:
+    Vimentin: 1
+    CD45RO: 1
+    CD68: 1
+    HLA-DR: 1
+  split_seed: 2026
+model:
+  name: multi_marker_restorer
+  base_channels: 48
+  encoder_depths:
+  - 3
+  - 6
+  - 9
+  - 12
+  decoder_depths:
+  - 1
+  - 1
+  - 2
+  use_sobel_input: true
+  use_task_adapters: true
+  use_prototypes: true
+  shared_prototypes: 4
+  task_prototypes: 4
+  prototype_temperature: 0.1
+  deep_supervision: false
+  output_activation: sigmoid
+  base_detail: false
+  base_detail_residual: false
+  spatial_frequency:
+    enabled: false
+    spatial_depth: 1
+    spatial_expansion: 1
+    gate_reduction: 8
+    frequency_cutoff: 0.35
+    frequency_transition_width: 0.08
+    residual_init: 0.0
+    adaptive_frequency: false
+    adaptive_reduction: 8
+    adaptive_cutoff_delta: 0.12
+    modulation_init: 0.0
+  lightweight_unet:
+    enabled: false
+    widths:
+    - 16
+    - 24
+    - 32
+    - 48
+    depths:
+    - 1
+    - 1
+    - 1
+    - 1
+    kernel_size: 7
+    expansion: 2
+    fusion_scales:
+    - 1
+    - 2
+    - 4
+    residual_init: 0.0
+  heavy_unet:
+    enabled: false
+    widths:
+    - 32
+    - 48
+    - 72
+    - 96
+    encoder_depths:
+    - 2
+    - 2
+    - 3
+    - 3
+    decoder_depths:
+    - 1
+    - 1
+    - 2
+    local_kernel_size: 3
+    large_kernel_size: 11
+    expansion: 2
+    fusion_scales:
+    - 1
+    - 2
+    - 4
+    - 8
+    checkpoint_blocks: false
+  multi_route_fusion:
+    enabled: false
+    fusion_scales:
+    - 1
+    - 2
+    - 4
+    - 8
+    gate_reduction: 8
+    heads: 8
+    residual_init: 0.02
+    refinements: 1
+  context:
+    enabled: false
+    grid_size: 3
+    missing_policy: center
+    include_center: true
+    cache_size: 0
+    token_dim: 128
+    encoder_width: 24
+    context_dropout: 0.1
+    fusion_scales:
+    - 4
+    - 8
+    bottleneck_cross_attention: false
+    residual_init: 0.0
+    stop_gradient: false
+    require_verified_grid: true
+    coordinate_source: filename
+    allow_numeric_stem_inference: false
+    allow_edge_graph_inference: false
+    tile_chunk_size: 9
+  prototype_fusion_weight: 0.1
+  decoder_mode: shared_decoder_with_adapters
+loss:
+  mse: 0.0
+  charbonnier: 0.4
+  ssim: 0.35
+  ms_ssim: 0.1
+  gradient: 0.1
+  frequency: 0.0
+  structure_weight_alpha: 1.0
+  correlation: 0.0
+  prototype_activation: 0.0
+  prototype_diversity: 0.0
+  deep_supervision_weights:
+  - 1.0
+  deep_supervision_final_weights: null
+  pyramid: 0.0
+  statistics: 0.0
+  schedule: two_phase
+  phase_a_ratio: 0.3
+  fluorescence_foreground:
+    enabled: true
+    weight: 0.06
+    threshold_std_scale: 0.25
+    temperature: 0.05
+    mse_weight: 1.0
+    dice_weight: 0.1
+    intensity_weight: 0.25
+    min_activity_std: 0.01
+  competition_proxy:
+    enabled: false
+    weight: 0.0
+    start_ratio: 0.55
+    ssim_weight: 0.7
+    window_size: 7
+    psnr_cap: 60.0
+  interpolation: cosine
+  phase_a:
+    mse: 0.15
+    charbonnier: 0.45
+    ssim: 0.3
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.05
+    statistics: 0.0
+  phase_b:
+    mse: 0.15
+    charbonnier: 0.25
+    ssim: 0.55
+    ms_ssim: 0.0
+    pyramid: 0.0
+    gradient: 0.03
+    statistics: 0.02
+train:
+  device: cuda
+  hardware_profile: auto
+  epochs: 80
+  batch_size: 2
+  gradient_accumulation: 4
+  optimizer: adamw
+  lr: 0.0002
+  weight_decay: 0.0001
+  warmup_epochs: 3
+  scheduler: constant
+  amp: true
+  amp_dtype: auto
+  grad_clip: 1.0
+  ema: true
+  ema_decay: 0.999
+  early_stopping_patience: 0
+  save_top_k: 50
+  checkpoint_metrics:
+  - ssim
+  - proxy
+  resume: null
+  deterministic: false
+  cudnn_benchmark: true
+  max_oom_retries: 3
+  max_wall_time_hours: 0.0
+  progress_bar: false
+  progress_bar_refresh_seconds: 1.0
+  async_metric_logging: true
+  batch_metric_log_interval: 0
+  validate_every_n_epochs: 5
+  retain_validation_records_in_history: false
+  float32_matmul_precision: high
+  channels_last: true
+  optimizer_options:
+    enabled: false
+    no_decay_norm_bias: true
+    fused: auto
+  equivariance:
+    enabled: false
+    probability: 0.0
+    weight: 0.0
+    start_ratio: 0.1
+    ramp_end_ratio: 0.4
+    smooth_l1_beta: 0.01
+  gpu_monitor:
+    enabled: false
+    interval_seconds: 2.0
+  profiler:
+    enabled: false
+    max_steps: 30
+    output_dir: null
+    record_shapes: false
+    with_stack: false
+  compile:
+    enabled: false
+    mode: default
+    backend: inductor
+  prototype_monitor:
+    enabled: false
+    dead_threshold: 0.0001
+    attention_visuals_enabled: false
+    attention_visual_count: 4
+    attention_visual_seed: 2026
+    attention_visual_size: 256
+  evaluate_weight_sources:
+  - raw
+  - ema
+  resolved_hardware_profile: cuda_mid_memory
+  task_name: null
+validation:
+  primary_metric: ssim
+  primary_domain: jpg
+  psnr_norm_min: 15.0
+  psnr_norm_max: 40.0
+  save_visuals: false
+  worst_k: 32
+  group_by_roi: true
+  bootstrap_by_roi: true
+  bootstrap_samples: 400
+  save_predictions: false
+  domains:
+  - float
+  - uint8
+  - jpg
+  organ_weights: {}
+inference:
+  device: cuda
+  batch_size: 1
+  use_ema: true
+  tta: d4
+  tta_policy: configured
+  ensemble_checkpoints: []
+  jpeg_quality: 100
+  jpeg_subsampling: 0
+  jpeg_optimize: false
+  context: false
+  weight_source: best_jpg
+multitask:
+  optimizer: equal
+  gradient_cosine_enabled: false
+  log_gradient_cosine_every: 500
+pretrain:
+  enabled: false
+  mask_ratio: 0.5
+  block_size: 16
+  epochs: 50
+  lr: 0.0002
+  context_encoder: false
+  neighbor_consistency: false
+  neighbor_consistency_weight: 0.0
+ensemble:
+  method: uniform
+  weights: []
+  validation_only: true
+  optimizer: coordinate
+  optimizer_failure_policy: uniform
+  cross_validate_weights: true
+  allow_range_wise: false
+  weight_source: best_jpg
+  allow_unsafe_model_soup_lineage: false
+  allow_unsafe_model_soup_validation: false
+budget:
+  active: full
+  smoke:
+    epochs: 2
+    max_train_samples: 64
+    max_val_samples: 32
+  screen:
+    epochs: 20
+    folds:
+    - 0
+    seeds:
+    - 2026
+  confirm:
+    epochs: 80
+    folds:
+    - 0
+    - 1
+    seeds:
+    - 2026
+  full:
+    epochs: 120
+    folds: []
+    seeds:
+    - 2026
+submission:
+  root_name: results
+  split_name: test
+  fake_suffix: _fake
+  extension: .jpg
+  create_zip: true
+  official: true
+  allow_smoke_manifest: false
+augmentation:
+  horizontal_flip_probability: 0.5
+  vertical_flip_probability: 0.5
+  rotate_probability: 1.0
+  max_translation: 0
+  gamma_probability: 0.0
+  brightness_probability: 0.0
+  contrast_probability: 0.0
+  noise_std: 0.0
+  noise_probability: 0.0

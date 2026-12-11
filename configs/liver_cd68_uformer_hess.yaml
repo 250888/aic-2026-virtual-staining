@@ -1,0 +1,86 @@
+project:
+  output_root: outputs/initial_round_v2
+  artifact_root: artifacts
+  seed: 2026
+data:
+  root: AUTO
+  organ: auto
+  targets: [CD68]
+  submit_targets: [CD68]
+  val_ratio: 0.2
+  group_key: roi_id
+  image_size: 256
+  input_channels: 1
+  target_channels:
+    CD68: 1
+  num_workers: 2
+  pin_memory: true
+  persistent_workers: true
+model:
+  name: multi_marker_restorer
+  use_sobel_input: true
+  use_task_adapters: true
+  use_prototypes: true
+  encoder_depths: [2, 2, 4, 6]
+  decoder_depths: [2, 2, 2]
+  base_channels: 64
+  deep_supervision: true
+  output_activation: sigmoid
+loss:
+  schedule: two_phase
+  phase_a_ratio: 0.30
+  interpolation: cosine
+  phase_a:
+    mse: 0.15
+    charbonnier: 0.40
+    ssim: 0.30
+    ms_ssim: 0.05
+    pyramid: 0.0
+    gradient: 0.10
+    statistics: 0.0
+  phase_b:
+    mse: 0.0
+    charbonnier: 0.12
+    ssim: 0.50
+    ms_ssim: 0.05
+    pyramid: 0.05
+    gradient: 0.18
+    statistics: 0.10
+train:
+  device: auto
+  batch_size: 1
+  gradient_accumulation: 8
+  epochs: 120
+  lr: 0.0002
+  warmup_epochs: 3
+  scheduler: cosine
+  early_stopping_patience: 14
+  save_top_k: 3
+  validate_every_n_epochs: 2
+  ema: true
+  ema_decay: 0.999
+  checkpoint_metrics: [ssim, proxy]
+validation:
+  primary_metric: ssim
+  primary_domain: jpg
+  domains: [float, uint8, jpg]
+  save_visuals: false
+  group_by_roi: true
+inference:
+  use_ema: true
+  weight_source: best_jpg
+  tta: d4
+  tta_policy: configured
+  jpeg_quality: 100
+submission:
+  official: true
+augmentation:
+  horizontal_flip_probability: 0.5
+  vertical_flip_probability: 0.5
+  rotate_probability: 1.0
+  max_translation: 0
+  gamma_probability: 0.0
+  brightness_probability: 0.0
+  contrast_probability: 0.0
+  noise_std: 0.0
+  noise_probability: 0.0
